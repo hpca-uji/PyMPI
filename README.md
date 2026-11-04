@@ -176,8 +176,8 @@ class PairReduce(proto.OperationContext):
         return proto.CommunicationGroup(src, dst)
 
     def apply(self, src: Mapping[Rank, int], dst: Set[Rank]) -> Mapping[Rank, int]:
-        values = [src[rank] for rank in sorted(src)]  # sort values by rank
-        result = map(self.reducer, itertools.batched(values, 2))
+        pairs = itertools.batched(src.values(), 2)
+        result = map(self.reducer, pairs)
         return dict(zip(dst, result))
 
 # Inputs
@@ -333,6 +333,8 @@ print(f"R{rank}: {result}")
 
   Communication group
 
+  Rank order is sorted upon creation
+
   - `src: frozenset[Rank]`
   - `dst: frozenset[Rank]`
 
@@ -347,6 +349,8 @@ print(f"R{rank}: {result}")
   - `apply(src: Mapping[Rank, Any], dst: Set[Rank]) -> Mapping[Rank, Any]`
 
     Apply operation over objects
+
+    Ranks are sorted in both collections
 
 - `proto.OperationRequest(...)`
 

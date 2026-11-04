@@ -159,7 +159,6 @@ class AllGatherContext[T](OperationContext[T]):
 
     def apply(self, src: coll_abc.Mapping[Rank, T], dst: coll_abc.Set[Rank]) -> coll_abc.Mapping[Rank, coll_abc.Sequence[T]]:
         """Apply operation over objects"""
-        src = dict(sorted(src.items(), key=lambda item: item[0]))
         return dict.fromkeys(dst, list(src.values()))
 
 
@@ -243,8 +242,7 @@ class AllToAllContext[T](OperationContext[T]):
 
     def apply(self, src: coll_abc.Mapping[Rank, coll_abc.Sequence[T]], dst: coll_abc.Set[Rank]) -> coll_abc.Mapping[Rank, coll_abc.Sequence[T]]:
         """Apply operation over objects"""
-        src = dict(sorted(src.items(), key=lambda item: item[0]))
-        return dict(zip(sorted(dst), map(list, zip(*src.values()))))
+        return dict(zip(dst, map(list, zip(*src.values()))))
 
 
 @dataclass(slots=True, frozen=True)
