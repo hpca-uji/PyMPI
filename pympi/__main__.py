@@ -19,7 +19,7 @@ def main(config: Namespace, args: abc.Sequence[str]) -> None:
     for rank in range(config.size):
         environ = os.environ.copy()
         environ.update({"PMI_RANK": str(rank), "PMI_SIZE": str(config.size)})
-        proc = subprocess.Popen(args=args, env=environ)
+        proc = subprocess.Popen(args=(config.command, *args), env=environ)
         procs.append(proc)
 
     code = None
@@ -33,7 +33,8 @@ def _start() -> int:
     """System entrypoint"""
     import sys, os  # noqa
     parser = ArgumentParser(prog="mpirun", description="basic local mpirun")
-    parser.add_argument("-np", dest="size", type=int, default=os.process_cpu_count())
+    parser.add_argument("-n", "-np", help="number of process to run", dest="size", type=int, default=os.process_cpu_count())
+    parser.add_argument("command", help="command with optional arguments")
     config, args = parser.parse_known_args(sys.argv[1:])
     return main(config, args)  # type: ignore
 

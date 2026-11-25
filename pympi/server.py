@@ -19,6 +19,7 @@ from bidict import bidict
 import net_queue as nq
 from net_queue.core import Message
 from net_queue.utils import futures
+from net_queue.utils.futures import warn_exception
 
 from pympi import proto, rc, utils
 
@@ -95,12 +96,12 @@ class Server:
         self._peers = bidict[proto.Rank, uuid.UUID]()
 
     @property
-    def _closed(self):
+    def _closed(self) -> bool:
         """Is communicator closed"""
         return self._close_init.locked()
 
     @property
-    def _size(self):
+    def _size(self) -> int:
         """Get the approximate number of clients"""
         return len(self._peers)
 
@@ -186,7 +187,7 @@ class Server:
             self._peers[rank] = peer
 
         # Inform clients of state change
-        self._comm.put(proto.StateResponse(size=self._size))
+        self._comm.put(proto.StateResponse(size=self._size)).add_done_callback(warn_exception)
 
     def _handle_finalize(self, message: Message[proto.RankFinalize]) -> None:
         """Terminate."""
@@ -199,7 +200,7 @@ class Server:
             del self._peers[rank]
 
         # Inform clients of state change
-        self._comm.put(proto.StateResponse(size=self._size))
+        self._comm.put(proto.StateResponse(size=self._size)).add_done_callback(warn_exception)
 
     def _handle_operation_request(self, message: Message[proto.OperationRequest]) -> None:
         """Handle an operation request"""
@@ -219,7 +220,8 @@ class Server:
 
         # Send proxy response
         if rank in request.group.dst:
-            self._comm.put(proto.OperationResponse(data=operation.id, id=request.id), peer)
+            response = proto.OperationResponse(data=operation.id, id=request.id)
+            self._comm.put(response, peer).add_done_callback(warn_exception)
 
         # Start operation compute
         if operation.compute is None and operation.src_ready:
@@ -254,7 +256,7 @@ class Server:
         for result_id, ranks in ranks.items():
             result = results[result_id]
             response = proto.OperationResponse(data=result, id=operation.id)
-            self._comm.put(response, *(self._peers[rank] for rank in ranks))
+            self._comm.put(response, *(self._peers[rank] for rank in ranks)).add_done_callback(warn_exception)
 
     def _close(self) -> None:
         """Close communicator"""

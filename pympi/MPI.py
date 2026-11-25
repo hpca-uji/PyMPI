@@ -14,7 +14,7 @@ import copy
 import uuid
 import enum
 import typing
-import atexit
+import weakref
 import logging
 import functools
 import threading
@@ -24,7 +24,7 @@ from concurrent import futures
 from concurrent.futures import Future
 
 import net_queue as nq
-from net_queue.utils.futures import queue, merge, set_running, set_result, set_exception, warn_exception
+from net_queue.utils.futures import queue, merge, set_running, set_result, set_exception, warn_exception, main_exit
 
 from pympi import proto, rc, utils
 
@@ -97,6 +97,8 @@ class Request[T]:
 
     def _resolve(self, future: Future[T]) -> None:
         """Resolve request according to future"""
+        assert self.future is not None, "Resolving resolved request"
+
         exc = future.exception()
         self._state = RequestState.FIN
 
@@ -112,11 +114,11 @@ class Request[T]:
             raise ValueError("Status are not supported")
 
         with self._lock:
-            if "future" in self.__dict__:
-                result = self.future.result()
-                del self.future
-            else:
+            if self.future is None:
                 result = None
+            else:
+                result = self.future.result()
+                self.future = None
 
         return result  # type: ignore
 
@@ -126,7 +128,7 @@ class Request[T]:
         if statuses:
             raise ValueError("Status are not supported")
 
-        fs = [request.future for request in requests]
+        fs = list(filter(None, (request.future for request in requests)))
         done = futures.wait(fs=fs, return_when=futures.ALL_COMPLETED).done
 
         return list(map(fs.index, done))
@@ -137,7 +139,7 @@ class Request[T]:
         if statuses:
             raise ValueError("Status are not supported")
 
-        fs = [request.future for request in requests]
+        fs = list(filter(None, (request.future for request in requests)))
         done = futures.wait(fs=fs, return_when=futures.FIRST_COMPLETED).done
 
         return list(map(fs.index, done))
@@ -184,6 +186,9 @@ class Comm:
         thread_prefix = f"{__name__}.{self.__class__.__qualname__}:{id(self)}"
         self._recv_queue = queue(f"{thread_prefix}.recv")
         self._resolve_queue = queue(f"{thread_prefix}.resolve")
+
+        self_ref = weakref.ref(self)
+        main_exit(lambda: (self := self_ref()) is not None and self.Disconnect())
 
     @property
     def _closed(self):
@@ -265,10 +270,10 @@ class Comm:
         future = self._comm.put(op)
 
         if self.rank in op.group.dst:
-            future.add_done_callback(lambda future: future.exception() and request._resolve(future))
-            self._recv_queue.submit(self._receive_response).add_done_callback(warn_exception)
+            future.add_done_callback(lambda future: future.exception() and request._resolve(future))  # resolve with send error
+            self._recv_queue.submit(self._receive_response).add_done_callback(warn_exception)  # queue a response required
         else:
-            future.add_done_callback(request._resolve)
+            future.add_done_callback(request._resolve)  # resolve with send (empty or error)
 
         return request
 
@@ -677,9 +682,3 @@ MINLOC = proto.ReduceOperation.MINLOC
 MAXLOC = proto.ReduceOperation.MAXLOC
 
 COMM_WORLD = Comm()
-
-# Best effort finalizer
-try:
-    threading._register_atexit(Finalize)  # type: ignore (private implementation dependant)
-except AttributeError:
-    atexit.register(Finalize)
