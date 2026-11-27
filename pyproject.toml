@@ -1,6 +1,6 @@
 [project]
 name = "pympi"
-version = "1.4.14"
+version = "1.4.15"
 description = "Python-based MPI implementation for experimentation, extensibility and high-performance communications"
 readme = "README.md"
 license = "GPL-3.0-or-later"
@@ -12,6 +12,7 @@ classifiers = [
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Utilities"
